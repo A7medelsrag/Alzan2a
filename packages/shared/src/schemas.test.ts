@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adminHomepageResponseSchema,
   createOrderSchema,
   customerLoginSchema,
   customerRegistrationSchema,
@@ -91,5 +92,38 @@ describe("checkout input schemas", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it("accepts admin homepage responses even when records include timestamp metadata", () => {
+    const result = adminHomepageResponseSchema.safeParse({
+      data: {
+        sections: [],
+        banners: [
+          {
+            id: "f49f462a-51a4-4c86-a4ea-29dcbee2a361",
+            slot: "HERO",
+            title: "خصم 20%",
+            subtitle: null,
+            desktopImageUrl: "https://images.example.test/banner.webp",
+            mobileImageUrl: null,
+            buttonLabel: null,
+            linkUrl: null,
+            overlayColor: "#101B30",
+            overlayOpacity: 40,
+            blur: 0,
+            isEnabled: true,
+            sortOrder: 0,
+            startsAt: null,
+            endsAt: null,
+            createdAt: "2026-12-06T12:00:00.000Z",
+            updatedAt: "2026-12-06T12:00:00.000Z",
+          },
+        ],
+        products: [],
+        categories: [],
+      },
+    });
+
+    expect(result.success).toBe(true);
   });
 });

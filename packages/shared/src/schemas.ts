@@ -190,10 +190,10 @@ export const homepageResponseSchema = z.object({
 
 export const adminHomepageResponseSchema = z.object({
   data: z.object({
-    sections: z.array(homepageSectionBaseSchema.extend({
+    sections: z.array(homepageSectionBaseSchema.strip().extend({
       id: z.string().uuid(),
     }).superRefine(validateSchedule)),
-    banners: z.array(homepageBannerBaseSchema.extend({
+    banners: z.array(homepageBannerBaseSchema.strip().extend({
       id: z.string().uuid(),
     }).superRefine((value, context) => {
       validateSchedule(value, context);
