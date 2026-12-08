@@ -112,6 +112,7 @@ export function buildServer(
         select: {
           storeName: true,
           dashboardName: true,
+          logoUrl: true,
           buttonColor: true,
           backgroundColor: true,
           supportPhone: true,
@@ -123,6 +124,7 @@ export function buildServer(
         data: settings ?? {
           storeName: "Zan2a",
           dashboardName: "zan2a | زنقة",
+          logoUrl: null,
           buttonColor: "#7a1535",
           backgroundColor: "#faf6f3",
           supportPhone: null,
@@ -133,7 +135,7 @@ export function buildServer(
     });
     storeApp.get("/shipping/rates", async (_request, reply) => {
       const rates = await database.shippingRate.findMany({ where: { isEnabled: true }, orderBy: { governorate: "asc" }, select: { governorate: true, priceCents: true, minDeliveryDays: true, maxDeliveryDays: true } });
-      return reply.header("Cache-Control", "public, max-age=300").send({ data: rates });
+      return reply.header("Cache-Control", "no-store").send({ data: rates });
     });
   }, { prefix: "/api/v1/store" });
   app.register(async (storeApp) => {

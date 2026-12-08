@@ -1,8 +1,10 @@
 import i18n from "../i18n";
+import { resolvePublicImageUrl } from "./media";
 
 export interface PublicStoreBranding {
   storeName: string;
   dashboardName: string;
+  logoUrl: string | null;
   buttonColor: string;
   backgroundColor: string;
 }
@@ -10,6 +12,7 @@ export interface PublicStoreBranding {
 const DEFAULT_BRANDING: PublicStoreBranding = {
   storeName: "Zan2a",
   dashboardName: "zan2a | زنقة",
+  logoUrl: null,
   buttonColor: "#7a1535",
   backgroundColor: "#faf6f3",
 };
@@ -22,10 +25,21 @@ export function getCachedStoreBranding(): PublicStoreBranding {
   return currentBranding;
 }
 
+function normalizeLogoUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return resolvePublicImageUrl(trimmed);
+}
+
 export function applyStoreBranding(partial: Partial<PublicStoreBranding>): void {
+  const nextLogoUrl =
+    partial.logoUrl !== undefined ? normalizeLogoUrl(partial.logoUrl) : currentBranding.logoUrl;
+
   currentBranding = {
     storeName: partial.storeName?.trim() || currentBranding.storeName,
     dashboardName: partial.dashboardName?.trim() || currentBranding.dashboardName,
+    logoUrl: nextLogoUrl,
     buttonColor: partial.buttonColor || currentBranding.buttonColor,
     backgroundColor: partial.backgroundColor || currentBranding.backgroundColor,
   };
@@ -59,6 +73,9 @@ export function applyStoreBranding(partial: Partial<PublicStoreBranding>): void 
       "--color-burgundy-faint",
       `color-mix(in srgb, ${currentBranding.buttonColor} 12%, white)`,
     );
+
+    (window as unknown as { __STORE_LOGO_URL__?: string | null }).__STORE_LOGO_URL__ =
+      currentBranding.logoUrl;
 
     window.dispatchEvent(
       new CustomEvent<PublicStoreBranding>(STORE_BRANDING_EVENT, {

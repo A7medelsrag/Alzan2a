@@ -9,6 +9,13 @@ import { useCart } from "../CartContext.js";
 import { OrderApiError, placeOrder } from "../api/orders.js";
 import { validateCouponCode } from "../api/coupons.js";
 
+type PublicShippingRate = {
+  governorate: string;
+  priceCents: number;
+  minDeliveryDays: number;
+  maxDeliveryDays: number;
+};
+
 export default function CartPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -35,8 +42,30 @@ export default function CartPage() {
   const [landmark, setLandmark] = useState("");
 
   const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
+  const [shippingRates, setShippingRates] = useState<PublicShippingRate[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // Load enabled shipping zones dynamically from backend so custom areas/districts appear immediately
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/v1/store/shipping/rates", { method: "GET", cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ data?: PublicShippingRate[] }>) : null))
+      .then((body) => {
+        if (!active || !body?.data || body.data.length === 0) return;
+        const rates = body.data;
+        setShippingRates(rates);
+        setGovernorate((prev) =>
+          rates.some((r) => r.governorate === prev) ? prev : rates[0]!.governorate,
+        );
+      })
+      .catch(() => {
+        // Fallback to EGYPTIAN_GOVERNORATES when offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Coupon state
   const [couponInput, setCouponInput] = useState("");
@@ -384,17 +413,31 @@ export default function CartPage() {
 
                 <div className="form-group-grid">
                   <label htmlFor="shipping-governorate">
-                    المحافظة *
+                    المحافظة / منطقة الشحن *
                     <select
                       id="shipping-governorate"
                       value={governorate}
                       onChange={(e) => setGovernorate(e.target.value)}
                     >
-                      {EGYPTIAN_GOVERNORATES.map((gov) => (
-                        <option key={gov} value={gov}>
-                          {gov}
-                        </option>
-                      ))}
+                      {shippingRates.length > 0 ? (
+                        <>
+                          {!shippingRates.some((r) => r.governorate === governorate) &&
+                            governorate && (
+                              <option value={governorate}>{governorate}</option>
+                            )}
+                          {shippingRates.map((rate) => (
+                            <option key={rate.governorate} value={rate.governorate}>
+                              {rate.governorate} ({formatEGP(rate.priceCents)})
+                            </option>
+                          ))}
+                        </>
+                      ) : (
+                        EGYPTIAN_GOVERNORATES.map((gov) => (
+                          <option key={gov} value={gov}>
+                            {gov}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </label>
 

@@ -185,6 +185,43 @@ export class AdminOperationsService {
   async getShipping() {
     return { data: await this.db.shippingRate.findMany({ orderBy: { governorate: "asc" } }) };
   }
+  async createShipping(
+    actorId: string,
+    input: {
+      governorate: string;
+      priceCents: number;
+      minDeliveryDays: number;
+      maxDeliveryDays: number;
+      isEnabled: boolean;
+    }
+  ) {
+    const governorate = input.governorate.trim();
+    const existing = await this.db.shippingRate.findUnique({ where: { governorate } });
+    if (existing) throw new AppError("SHIPPING_RATE_ALREADY_EXISTS", 409);
+
+    const data = await this.db.$transaction(async (tx) => {
+      const row = await tx.shippingRate.create({
+        data: {
+          governorate,
+          priceCents: input.priceCents,
+          minDeliveryDays: input.minDeliveryDays,
+          maxDeliveryDays: input.maxDeliveryDays,
+          isEnabled: input.isEnabled,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "SHIPPING_RATE_CREATED",
+          entity: "ShippingRate",
+          entityId: governorate,
+          metadata: { ...input, governorate },
+        },
+      });
+      return row;
+    });
+    return { data };
+  }
   async updateShipping(
     actorId: string,
     governorate: string,
@@ -209,6 +246,23 @@ export class AdminOperationsService {
       return row;
     });
     return { data };
+  }
+  async deleteShipping(actorId: string, governorate: string) {
+    const existing = await this.db.shippingRate.findUnique({ where: { governorate } });
+    if (!existing) throw new AppError("SHIPPING_RATE_NOT_FOUND", 404);
+
+    await this.db.$transaction(async (tx) => {
+      await tx.shippingRate.delete({ where: { governorate } });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "SHIPPING_RATE_DELETED",
+          entity: "ShippingRate",
+          entityId: governorate,
+          metadata: { governorate },
+        },
+      });
+    });
   }
 
   async getFinance(from: Date, to: Date) {
@@ -403,6 +457,7 @@ export class AdminOperationsService {
     input: {
       storeName: string;
       dashboardName?: string;
+      logoUrl?: string | null;
       buttonColor?: string;
       backgroundColor?: string;
       supportPhone?: string | null;

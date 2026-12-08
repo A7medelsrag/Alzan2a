@@ -128,6 +128,7 @@ export type StoreSettings = {
   id: string;
   storeName: string;
   dashboardName: string;
+  logoUrl?: string | null;
   buttonColor: string;
   backgroundColor: string;
   supportPhone: string | null;
@@ -195,10 +196,19 @@ export const operationsApi = {
   payPurchase: (id: string, body: RecordPurchasePaymentPayload) =>
     request<{ data: PurchasePayment }>(`/purchases/${id}/payments`, { method: "POST", body: JSON.stringify(body) }),
   shipping: () => request<{ data: ShippingRate[] }>("/shipping"),
+  createShipping: (body: ShippingRate) =>
+    request<{ data: ShippingRate }>("/shipping", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   updateShipping: (name: string, body: unknown) =>
     request(`/shipping/${encodeURIComponent(name)}`, {
       method: "PATCH",
       body: JSON.stringify(body),
+    }),
+  deleteShipping: (name: string) =>
+    request<null>(`/shipping/${encodeURIComponent(name)}`, {
+      method: "DELETE",
     }),
   finance: (from?: string, to?: string) =>
     request<{ data: FinanceReport }>(

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import AdminLayout from "../components/AdminLayout";
 import { operationsApi, type ShippingRate } from "../api/operations";
+import ConfirmationDialog from "../components/promotions/ConfirmationDialog";
+import DrawerModal from "../components/promotions/DrawerModal";
 import ShippingStatsCards from "../components/shipping/ShippingStatsCards";
 import ShippingTable from "../components/shipping/ShippingTable";
 import ShippingToolbar, {
@@ -14,6 +16,7 @@ import {
   isShippingDraftDirty,
   parseShippingDraftPayload,
   toShippingDraft,
+  validateShippingDraft,
   type ShippingRateDraft,
 } from "../components/shipping/shippingHelpers";
 
@@ -65,6 +68,22 @@ export default function AdminShipping() {
   const [justSavedGovs, setJustSavedGovs] = useState<Record<string, boolean>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [bulkSaving, setBulkSaving] = useState(false);
+
+  // Add new shipping zone modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newZoneDraft, setNewZoneDraft] = useState<ShippingRateDraft>({
+    governorate: "",
+    priceInput: "50",
+    minDaysInput: "1",
+    maxDaysInput: "3",
+    isEnabled: true,
+  });
+  const [addSubmitting, setAddSubmitting] = useState(false);
+  const [addError, setAddError] = useState("");
+
+  // Delete confirmation state
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Toolbar & Pagination State
   const [search, setSearch] = useState("");
@@ -257,6 +276,87 @@ export default function AdminShipping() {
       delete next[governorate];
       return next;
     });
+  };
+
+  const openAddModal = () => {
+    setNewZoneDraft({
+      governorate: "",
+      priceInput: "50",
+      minDaysInput: "1",
+      maxDaysInput: "3",
+      isEnabled: true,
+    });
+    setAddError("");
+    setAddModalOpen(true);
+  };
+
+  const handleCreateZone = async () => {
+    const trimmedName = newZoneDraft.governorate.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+      setAddError("يرجى إدخال اسم المنطقة أو المحافظة (من حرفين إلى 80 حرفاً).");
+      return;
+    }
+    const validation = validateShippingDraft(newZoneDraft);
+    const payload = parseShippingDraftPayload(newZoneDraft);
+    if (!validation.isValid || !payload) {
+      setAddError(
+        validation.priceError ||
+          validation.minDaysError ||
+          validation.maxDaysError ||
+          "يرجى مراجعة السعر ومدة التوصيل.",
+      );
+      return;
+    }
+
+    setAddSubmitting(true);
+    setAddError("");
+    setActionError("");
+    setNotice("");
+
+    try {
+      const created = await operationsApi.createShipping({
+        governorate: trimmedName,
+        ...payload,
+      });
+      const row = created.data;
+      setSavedRates((prev) =>
+        [...prev, row].sort((a, b) => a.governorate.localeCompare(b.governorate, "ar")),
+      );
+      setDraftsByGov((prev) => ({
+        ...prev,
+        [row.governorate]: toShippingDraft(row),
+      }));
+      setAddModalOpen(false);
+      setNotice(`تمت إضافة منطقة الشحن "${row.governorate}" بنجاح.`);
+    } catch (err) {
+      setAddError(formatShippingApiError(err));
+    } finally {
+      setAddSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setActionError("");
+    setNotice("");
+    try {
+      await operationsApi.deleteShipping(deleteTarget);
+      const removed = deleteTarget;
+      setSavedRates((prev) => prev.filter((item) => item.governorate !== removed));
+      setDraftsByGov((prev) => {
+        const next = { ...prev };
+        delete next[removed];
+        return next;
+      });
+      setDeleteTarget(null);
+      setNotice(`تم حذف منطقة الشحن "${removed}" بنجاح.`);
+    } catch (err) {
+      setActionError(formatShippingApiError(err, deleteTarget));
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const saveRow = async (governorate: string) => {
@@ -460,15 +560,27 @@ export default function AdminShipping() {
                   </svg>
                 </span>
                 <h2 className="text-lg sm:text-xl font-black text-[#101B30] leading-snug">
-                  إدارة الشحن وأسعار التوصيل حسب المحافظة
+                  إدارة الشحن ومناطق التوصيل
                 </h2>
               </div>
               <p className="text-xs sm:text-sm text-neutral-500 leading-relaxed">
-                إعداد تكاليف التوصيل ومواعيد الشحن لكل محافظة
+                إعداد تكاليف التوصيل ومواعيد الشحن لكل محافظة أو مركز أو منطقة مخصصة
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                disabled={loading || bulkSaving}
+                onClick={openAddModal}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#101B30] hover:bg-[#1a2b4c] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors disabled:opacity-50"
+              >
+                <span aria-hidden="true" className="text-sm leading-none">
+                  +
+                </span>
+                <span>إضافة منطقة شحن</span>
+              </button>
+
               <button
                 type="button"
                 disabled={
@@ -703,11 +815,149 @@ export default function AdminShipping() {
                 onToggleEnabled={handleToggleEnabled}
                 onSaveRow={(gov) => void saveRow(gov)}
                 onResetRow={handleResetRow}
+                onDeleteRow={(gov) => setDeleteTarget(gov)}
               />
             )}
           </section>
         )}
       </div>
+
+      {/* Add Custom Shipping Zone Modal */}
+      <DrawerModal
+        open={addModalOpen}
+        onClose={() => {
+          if (!addSubmitting) setAddModalOpen(false);
+        }}
+        title="إضافة منطقة أو مركز شحن جديد"
+        subtitle="أضف محافظة أو مركزاً أو منطقة مخصصة (مثل: الإسكندرية - سيدي جابر أو برج العرب) بسعر ومدة توصيل مستقلة."
+        maxWidthClass="max-w-lg"
+        footer={
+          <div className="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              disabled={addSubmitting}
+              onClick={() => setAddModalOpen(false)}
+              className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-bold text-neutral-700 disabled:opacity-50"
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              disabled={addSubmitting}
+              onClick={() => void handleCreateZone()}
+              className="px-5 py-2.5 rounded-xl bg-[#C8102E] hover:bg-[#a50d26] text-xs font-bold text-white shadow-xs disabled:opacity-50"
+            >
+              {addSubmitting ? "جارٍ الإضافة..." : "إضافة المنطقة"}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {addError && (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800"
+            >
+              {addError}
+            </p>
+          )}
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-bold text-[#101B30]">
+              اسم المحافظة أو المركز / المنطقة *
+            </span>
+            <input
+              type="text"
+              maxLength={80}
+              disabled={addSubmitting}
+              value={newZoneDraft.governorate}
+              onChange={(e) =>
+                setNewZoneDraft({ ...newZoneDraft, governorate: e.target.value })
+              }
+              placeholder="مثال: الإسكندرية - سيدي جابر، أو برج العرب، أو العجمي"
+              className="w-full h-11 rounded-xl border border-neutral-200 bg-white px-3.5 text-sm text-[#101B30] focus:outline-hidden focus:border-[#C8102E]"
+            />
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold text-[#101B30]">سعر الشحن (جنيه) *</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                disabled={addSubmitting}
+                value={newZoneDraft.priceInput}
+                onChange={(e) =>
+                  setNewZoneDraft({ ...newZoneDraft, priceInput: e.target.value })
+                }
+                className="w-full h-11 rounded-xl border border-neutral-200 bg-white px-3 text-sm font-bold tabular-nums text-[#101B30] focus:outline-hidden focus:border-[#C8102E]"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold text-[#101B30]">أقل مدة (يوم) *</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                disabled={addSubmitting}
+                value={newZoneDraft.minDaysInput}
+                onChange={(e) =>
+                  setNewZoneDraft({ ...newZoneDraft, minDaysInput: e.target.value })
+                }
+                className="w-full h-11 rounded-xl border border-neutral-200 bg-white px-3 text-sm font-bold tabular-nums text-[#101B30] focus:outline-hidden focus:border-[#C8102E]"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold text-[#101B30]">أقصى مدة (يوم) *</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                disabled={addSubmitting}
+                value={newZoneDraft.maxDaysInput}
+                onChange={(e) =>
+                  setNewZoneDraft({ ...newZoneDraft, maxDaysInput: e.target.value })
+                }
+                className="w-full h-11 rounded-xl border border-neutral-200 bg-white px-3 text-sm font-bold tabular-nums text-[#101B30] focus:outline-hidden focus:border-[#C8102E]"
+              />
+            </label>
+          </div>
+
+          <label className="inline-flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              disabled={addSubmitting}
+              checked={newZoneDraft.isEnabled}
+              onChange={(e) =>
+                setNewZoneDraft({ ...newZoneDraft, isEnabled: e.target.checked })
+              }
+              className="w-4 h-4 rounded border-neutral-300 accent-[#C8102E]"
+            />
+            <span className="text-xs font-bold text-[#101B30]">
+              تفعيل الشحن لهذه المنطقة فوراً في صفحة إتمام الطلب
+            </span>
+          </label>
+        </div>
+      </DrawerModal>
+
+      {/* Delete Shipping Zone Confirmation */}
+      <ConfirmationDialog
+        open={Boolean(deleteTarget)}
+        title="حذف منطقة الشحن"
+        message={`هل أنت متأكد من حذف "${deleteTarget ?? ""}" من قائمة مناطق الشحن؟ لن تظهر هذه المنطقة للعملاء في صفحة إتمام الطلب بعد الحذف.`}
+        confirmLabel="نعم، احذف المنطقة"
+        loading={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+      />
     </AdminLayout>
   );
 }

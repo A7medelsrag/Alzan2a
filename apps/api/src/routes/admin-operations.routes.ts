@@ -109,6 +109,24 @@ export function registerAdminOperationsRoutes(
     await authorize(r, admins, "viewShipping");
     return ops.getShipping();
   });
+  app.post("/shipping", async (r, reply) => {
+    const s = await mutate(r, "manageShipping");
+    const input = body(
+      z
+        .object({
+          governorate: z.string().trim().min(2).max(80),
+          priceCents: z.number().int().nonnegative(),
+          minDeliveryDays: z.number().int().positive(),
+          maxDeliveryDays: z.number().int().positive(),
+          isEnabled: z.boolean().default(true),
+        })
+        .strict(),
+      r.body
+    );
+    if (input.maxDeliveryDays < input.minDeliveryDays)
+      throw new AppError("SHIPPING_DAYS_INVALID", 400);
+    return reply.code(201).send(await ops.createShipping(s.data.id, input));
+  });
   app.patch("/shipping/:governorate", async (r) => {
     const s = await mutate(r, "manageShipping");
     const { governorate } = body(z.object({ governorate: z.string().min(2).max(100) }), r.params);
@@ -126,6 +144,12 @@ export function registerAdminOperationsRoutes(
     if (input.maxDeliveryDays < input.minDeliveryDays)
       throw new AppError("SHIPPING_DAYS_INVALID", 400);
     return ops.updateShipping(s.data.id, governorate, input);
+  });
+  app.delete("/shipping/:governorate", async (r, reply) => {
+    const s = await mutate(r, "manageShipping");
+    const { governorate } = body(z.object({ governorate: z.string().min(2).max(100) }), r.params);
+    await ops.deleteShipping(s.data.id, governorate);
+    return reply.code(204).send();
   });
 
   app.get("/finance", async (r) => {
@@ -194,11 +218,20 @@ export function registerAdminOperationsRoutes(
   app.patch("/settings", async (r) => {
     const s = await mutate(r, "manageSettings");
     const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "لون غير صالح (يجب أن يكون بصيغة #RRGGBB)");
+    const logoUrlSchema = z
+      .string()
+      .trim()
+      .max(2048)
+      .refine(
+        (value) => value.startsWith("/api/v1/media/") || /^https?:\/\/.+/.test(value),
+        "رابط الشعار غير صالح"
+      );
     const input = body(
       z
         .object({
           storeName: z.string().trim().min(2).max(100),
           dashboardName: z.string().trim().min(2).max(100).optional(),
+          logoUrl: logoUrlSchema.nullable().optional(),
           buttonColor: hexColor.optional(),
           backgroundColor: hexColor.optional(),
           supportPhone: z.string().max(40).nullable().optional(),

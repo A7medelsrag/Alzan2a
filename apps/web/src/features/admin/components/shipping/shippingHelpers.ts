@@ -239,8 +239,12 @@ export function formatShippingApiError(error: unknown, governorate?: string): st
         return `${prefix}تعذر التحقق من رمز الأمان. يرجى تحديث الصفحة والمحاولة مرة أخرى.`;
       case "SHIPPING_DAYS_INVALID":
         return `${prefix}أقصى مدة توصيل يجب أن تكون مساوية أو أكبر من أقل مدة.`;
+      case "SHIPPING_RATE_ALREADY_EXISTS":
+        return "هذه المنطقة أو المحافظة مضافة بالفعل في قائمة الشحن.";
+      case "SHIPPING_RATE_NOT_FOUND":
+        return "تعذر العثور على منطقة الشحن المطلوبة (ربما تم حذفها بالفعل).";
       case "VALIDATION_ERROR":
-        return `${prefix}القيم المدخلة غير صالحة. يرجى مراجعة السعر ومدة التوصيل.`;
+        return `${prefix}القيم المدخلة غير صالحة. يرجى مراجعة الاسم والسعر ومدة التوصيل.`;
       default:
         return governorate
           ? `تعذر حفظ إعدادات ${governorate} (${error.message}).`

@@ -85,12 +85,18 @@ export default function AdminLayout({
   const [dashboardName, setDashboardName] = useState(
     () => getCachedStoreBranding().dashboardName,
   );
+  const [logoUrl, setLogoUrl] = useState<string | null>(
+    () => getCachedStoreBranding().logoUrl,
+  );
 
   useEffect(() => {
     const onBrandUpdate = (event: Event) => {
       const custom = event as CustomEvent<PublicStoreBranding>;
       if (custom.detail?.dashboardName) {
         setDashboardName(custom.detail.dashboardName);
+      }
+      if (custom.detail && "logoUrl" in custom.detail) {
+        setLogoUrl(custom.detail.logoUrl ?? null);
       }
     };
     window.addEventListener(STORE_BRANDING_EVENT, onBrandUpdate);
@@ -148,7 +154,14 @@ export default function AdminLayout({
           {/* Brand Logo */}
           <div className="px-6 py-5 border-b border-white/5 flex items-center justify-between">
             <Link to="/admin" className="flex flex-col gap-0.5 min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
+                {logoUrl && (
+                  <img
+                    src={logoUrl}
+                    alt=""
+                    className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shrink-0"
+                  />
+                )}
                 <span className="text-lg font-black tracking-tight text-white truncate">
                   {dashboardName}
                 </span>

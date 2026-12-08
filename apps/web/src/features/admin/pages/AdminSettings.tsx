@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import AdminLayout from "../components/AdminLayout";
 import { operationsApi, type AuditEntry, type StoreSettings } from "../api/operations";
 import { getAdminSession } from "../api/auth";
+import { uploadAdminImage } from "../api/media";
+import { resolvePublicImageUrl } from "../../../utils/media";
 import { applyStoreBranding } from "../../../utils/store-branding";
 
 const inputClass =
@@ -31,6 +33,8 @@ export default function AdminSettings() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState("");
   const [canEdit, setCanEdit] = useState(false);
 
   const load = () =>
@@ -40,6 +44,7 @@ export default function AdminSettings() {
           setSettings({
             ...r.data,
             dashboardName: r.data.dashboardName || "zan2a | زنقة",
+            logoUrl: r.data.logoUrl ?? null,
             buttonColor: r.data.buttonColor || "#7a1535",
             backgroundColor: r.data.backgroundColor || "#faf6f3",
           });
@@ -52,6 +57,34 @@ export default function AdminSettings() {
   useEffect(() => {
     void load();
   }, []);
+
+  const handleLogoUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !settings) return;
+    setLogoError("");
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      setLogoError("يرجى اختيار صورة بصيغة PNG أو JPG أو WebP بحجم أقصى 5 ميجابايت.");
+      return;
+    }
+    setLogoUploading(true);
+    try {
+      const session = await getAdminSession();
+      if (!session?.csrfToken) {
+        setLogoError("انتهت جلسة تسجيل الدخول. يرجى إعادة تسجيل الدخول.");
+        return;
+      }
+      const uploaded = await uploadAdminImage(file, session.csrfToken);
+      setSettings({ ...settings, logoUrl: uploaded.url });
+    } catch {
+      setLogoError("تعذر رفع الشعار. تأكد من الاتصال وحاول مرة أخرى.");
+    } finally {
+      setLogoUploading(false);
+    }
+  };
 
   const save = async () => {
     if (!settings) return;
@@ -66,11 +99,13 @@ export default function AdminSettings() {
     const cleanBgColor = hexPattern.test(settings.backgroundColor)
       ? settings.backgroundColor
       : "#faf6f3";
+    const cleanLogoUrl = settings.logoUrl?.trim() ? settings.logoUrl.trim() : null;
 
     try {
       await operationsApi.updateSettings({
         storeName: settings.storeName,
         dashboardName: settings.dashboardName,
+        logoUrl: cleanLogoUrl,
         buttonColor: cleanButtonColor,
         backgroundColor: cleanBgColor,
         supportPhone: settings.supportPhone,
@@ -86,11 +121,12 @@ export default function AdminSettings() {
       applyStoreBranding({
         storeName: settings.storeName,
         dashboardName: settings.dashboardName,
+        logoUrl: cleanLogoUrl,
         buttonColor: cleanButtonColor,
         backgroundColor: cleanBgColor,
       });
 
-      setNotice("تم حفظ الإعدادات وتحديث الهوية والألوان بنجاح.");
+      setNotice("تم حفظ الإعدادات وتحديث الهوية والشعار والألوان بنجاح.");
       setTimeout(() => setNotice(""), 3500);
       await load();
     } catch (e) {
@@ -156,6 +192,84 @@ export default function AdminSettings() {
                     placeholder="مثال: zan2a | زنقة"
                   />
                 </label>
+              </div>
+
+              {/* Store Logo */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900">شعار المتجر (اللوجو)</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      يظهر في الهيدر والفوتر ولوحة التحكم. يُفضل صورة مربعة بخلفية شفافة (PNG أو WebP).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold text-white transition-colors ${
+                        !canEdit || busy || logoUploading
+                          ? "bg-slate-400 cursor-not-allowed"
+                          : "bg-slate-900 hover:bg-slate-800 cursor-pointer"
+                      }`}
+                    >
+                      <span>{logoUploading ? "جاري الرفع..." : "رفع شعار جديد"}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={!canEdit || busy || logoUploading}
+                        onChange={(e) => void handleLogoUpload(e)}
+                        className="sr-only"
+                      />
+                    </label>
+                    {settings.logoUrl && (
+                      <button
+                        type="button"
+                        disabled={!canEdit || busy || logoUploading}
+                        onClick={() => setSettings({ ...settings, logoUrl: null })}
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        إزالة الشعار
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                  <div className="w-16 h-16 rounded-2xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+                    {settings.logoUrl ? (
+                      <img
+                        src={resolvePublicImageUrl(settings.logoUrl)}
+                        alt="معاينة شعار المتجر"
+                        className="w-full h-full object-contain p-1"
+                      />
+                    ) : (
+                      <span className="text-xl font-black text-slate-400">ز</span>
+                    )}
+                  </div>
+                  <div className="flex-1 w-full">
+                    <label className="text-[11px] font-semibold text-slate-600 block">
+                      أو الصق رابط الشعار مباشرة (اختياري)
+                      <input
+                        type="url"
+                        dir="ltr"
+                        className={`mt-1 ${inputClass}`}
+                        value={settings.logoUrl ?? ""}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            logoUrl: e.target.value.trim() ? e.target.value : null,
+                          })
+                        }
+                        placeholder="https://..."
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {logoError && (
+                  <p role="alert" className="text-xs font-semibold text-rose-700">
+                    {logoError}
+                  </p>
+                )}
               </div>
 
               {/* Color Palettes */}

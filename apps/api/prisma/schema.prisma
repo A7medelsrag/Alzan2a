@@ -653,6 +653,7 @@ model StoreSetting {
   id                         String        @id @default("global")
   storeName                  String        @default("Zan2a")
   dashboardName              String        @default("zan2a | زنقة")
+  logoUrl                    String?
   buttonColor                String        @default("#7a1535")
   backgroundColor            String        @default("#faf6f3")
   supportPhone               String?

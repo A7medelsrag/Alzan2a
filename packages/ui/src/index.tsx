@@ -1,4 +1,4 @@
-import type { ReactNode, SVGProps } from "react";
+import { useEffect, useState, type ReactNode, type SVGProps } from "react";
 
 export type IconName =
   | "bag"
@@ -110,10 +110,62 @@ export function Icon({
   );
 }
 
-export function BrandMark({ compact = false }: { compact?: boolean }) {
+function readGlobalLogoUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  const value = (window as unknown as { __STORE_LOGO_URL__?: string | null }).__STORE_LOGO_URL__;
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+export function BrandMark({
+  compact = false,
+  logoUrl,
+}: {
+  compact?: boolean;
+  logoUrl?: string | null;
+}) {
+  const [globalLogo, setGlobalLogo] = useState<string | null>(readGlobalLogoUrl);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    if (logoUrl !== undefined || typeof window === "undefined") return;
+    const sync = (event: Event) => {
+      const detail = (event as CustomEvent<{ logoUrl?: string | null }>).detail;
+      const next =
+        detail && "logoUrl" in detail
+          ? typeof detail.logoUrl === "string" && detail.logoUrl.trim().length > 0
+            ? detail.logoUrl.trim()
+            : null
+          : readGlobalLogoUrl();
+      setGlobalLogo(next);
+      setImgError(false);
+    };
+    window.addEventListener("store-branding-updated", sync);
+    return () => window.removeEventListener("store-branding-updated", sync);
+  }, [logoUrl]);
+
+  const effectiveLogo = logoUrl !== undefined ? logoUrl : globalLogo;
+
+  useEffect(() => {
+    setImgError(false);
+  }, [effectiveLogo]);
+
+  const showImage = Boolean(effectiveLogo && !imgError);
+
   return (
-    <span aria-hidden="true" className={`brand-mark${compact ? " brand-mark--compact" : ""}`}>
-      <span className="brand-mark__glyph">ز</span>
+    <span
+      aria-hidden="true"
+      className={`brand-mark${compact ? " brand-mark--compact" : ""}${showImage ? " brand-mark--has-logo" : ""}`}
+    >
+      {showImage ? (
+        <img
+          src={effectiveLogo!}
+          alt=""
+          className="brand-mark__image"
+          onError={() => setImgError(true)}
+        />
+      ) : (
+        <span className="brand-mark__glyph">ز</span>
+      )}
     </span>
   );
 }
