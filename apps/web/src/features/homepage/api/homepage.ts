@@ -112,7 +112,7 @@ async function sendAdminRequest(
       cache: "no-store",
       credentials: "include",
       headers: {
-        "Content-Type": "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         "X-CSRF-Token": csrfToken,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
