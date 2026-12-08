@@ -16,7 +16,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     const method = (options.method || "GET").toUpperCase();
     const headers = new Headers(options.headers);
-    headers.set("Content-Type", "application/json");
+    if (options.body !== undefined) {
+      headers.set("Content-Type", "application/json");
+    }
     if (method !== "GET" && method !== "HEAD") {
       const sessionResponse = await fetch("/api/v1/admin/auth/me", {
         credentials: "include",
@@ -42,11 +44,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const errorBody = body as { error?: { code?: string; message?: string } } | null;
-    throw new AdminApiError(
-      errorBody?.error?.code || "API_ERROR",
-      response.status,
-      errorBody?.error?.message || "حدث خطأ أثناء معالجة الطلب.",
-    );
+    const code = errorBody?.error?.code || "API_ERROR";
+    const friendlyMessage =
+      code === "CATEGORY_IN_USE"
+        ? "لا يمكن حذف هذا القسم لأنه يحتوي على منتجات مرتبطة به. انقل المنتجات لقسم آخر أو احذفها أولاً."
+        : errorBody?.error?.message || "حدث خطأ أثناء معالجة الطلب.";
+    throw new AdminApiError(code, response.status, friendlyMessage);
   }
 
   return body as T;

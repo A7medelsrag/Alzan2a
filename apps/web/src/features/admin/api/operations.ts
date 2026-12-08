@@ -158,7 +158,9 @@ export type ProvisioningResult = { provisioning?: { otpauthUrl: string; recovery
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
-  headers.set("Content-Type", "application/json");
+  if (init.body !== undefined) {
+    headers.set("Content-Type", "application/json");
+  }
   if (method !== "GET") {
     const session = await fetch("/api/v1/admin/auth/me", {
       credentials: "include",
