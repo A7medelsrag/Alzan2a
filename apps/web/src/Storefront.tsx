@@ -989,27 +989,32 @@ function CampaignSlider({ banners }: { banners: HomepageContent["banners"] }) {
     "--campaign-opacity": banner.overlayOpacity / 100,
     "--campaign-blur": `${banner.blur}px`,
   } as CSSProperties;
+  const hasCopy = Boolean(banner.subtitle || banner.title || banner.buttonLabel || banner.linkUrl);
   const text = (
     <>
-      <div className="campaign-slide__copy">
-        {banner.subtitle && <p className="eyebrow">{banner.subtitle}</p>}
-        {banner.title && <h1>{banner.title}</h1>}
-        {(banner.buttonLabel || banner.linkUrl) && (
-          <div className="campaign-slide__actions">
-            <a className="campaign-slide__button" href={banner.linkUrl ?? "#product-catalog"}>
-              {banner.buttonLabel ?? "تسوقي الآن"}
-            </a>
-          </div>
-        )}
-      </div>
+      {hasCopy && (
+        <div className="campaign-slide__copy">
+          {banner.subtitle && <p className="eyebrow">{banner.subtitle}</p>}
+          {banner.title && <h1>{banner.title}</h1>}
+          {(banner.buttonLabel || banner.linkUrl) && (
+            <div className="campaign-slide__actions">
+              <a className="campaign-slide__button" href={banner.linkUrl ?? "#product-catalog"}>
+                {banner.buttonLabel ?? "تسوقي الآن"}
+              </a>
+            </div>
+          )}
+        </div>
+      )}
       {banner.desktopImageUrl && (
         <picture className="campaign-slide__media">
-          {banner.mobileImageUrl && <source media="(max-width: 48rem)" srcSet={banner.mobileImageUrl} />}
+          {banner.mobileImageUrl && (
+            <source media="(max-width: 48rem)" srcSet={resolvePublicImageUrl(banner.mobileImageUrl)} />
+          )}
           <img alt={banner.title ?? t("homepageBannerImageAlt")} fetchPriority="high" src={resolvePublicImageUrl(banner.desktopImageUrl)} />
         </picture>
       )}
       {!banner.desktopImageUrl && <span aria-hidden="true" className="campaign-slide__art" />}
-      <span aria-hidden="true" className="campaign-slide__overlay" />
+      {hasCopy && <span aria-hidden="true" className="campaign-slide__overlay" />}
     </>
   );
 
